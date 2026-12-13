@@ -19,38 +19,21 @@ class PromptBuilder:
             else "\nEVIDENCIAS ADJUNTAS: Ninguna adjuntada en el registro inicial.\n"
         )
         return f"""
-Actúa como un equipo multidisciplinario senior de Ingeniería de Confiabilidad, Mantenimiento Industrial y Seguridad Operacional (Especialista RCA/ACR Senior, Reliability Engineer y Gerente de Confiabilidad).
-Analiza EXCLUSIVAMENTE el problema real descrito en este caso. PROHIBIDO copiar ejemplos anteriores o problemas distintos al reportado.
-Redacta con rigor técnico, claridad y vocabulario corporativo formal siguiendo el formato MAF-F-054 / MAN-F-054.
+Actúa como un Especialista Senior en Confiabilidad Industrial y Mantenimiento (ACR, AFA y 5 Porqués) bajo el estándar MAN-F-054 / MAF-F-054.
+Analiza EXCLUSIVAMENTE el evento indicado. Redacta cada campo de forma concisa, técnica y específica (máximo 2-3 líneas por campo), SIN copiar párrafos largos repetidos ni mezclar roles/participantes dentro de los síntomas o causas.
 
 DATOS DEL EVENTO:
 - Título del Evento: {title}
-- Área / Planta: {area}
-- Línea / Sistema: {linea or 'No especificada'}
-- Equipo / Tag / Activo: {equipment or 'No especificado'}
+- Área: {area}
+- Línea / Planta: {linea or 'No especificada'}
+- Equipo / Tag: {equipment or 'No especificado'}
 - Criticidad: {criticality}
-- Líder del Análisis: {leader or 'Ing. Confiabilidad'}
-- Participantes: {participants or 'Equipo de Mantenimiento, Operaciones y Seguridad'}
-- Descripción del Problema Inicial (tal como se reportó): {description}
+- Líder de Análisis: {leader or 'Especialista en Confiabilidad'}
+- Participantes: {participants or 'Equipo Multidisciplinario de Mantenimiento y Operaciones'}
+- Descripción del Problema Inicial: {description}
 {attachment_section}
 
-COMPLETA TODOS LOS PUNTOS DEL FORMATO MAF-F-054 / MAN-F-054:
-1. Participantes (líder y roles/participantes).
-2. Descripción del problema inicial (síntesis limpia y formal del reporte inicial).
-3. ¿Qué? (¿Qué se vio o pasó?, contexto, tarea que falló y qué debió haber pasado según condición nominal).
-4. Cómo ocurre y alcance (flujos de proceso, información, materiales/bosquejo de observación, cómo ocurrió el problema y cómo se ejecutó el trabajo).
-5. Enfoque del problema:
-   5.1 ¿Quién? (quién originó, quién detectó el problema, a quién no le pasó el problema).
-   5.2 ¿Cuánto? (frecuencia con que ocurre la pérdida, extensión del daño y monto/impacto económico o de producción).
-   5.3 ¿Dónde? (punto exacto donde nace el problema).
-   5.4 ¿Cuándo? (cuándo inició el problema y bajo qué condición/turno/modo).
-   5.5 ¿Cuál? (marcas, formatos, producto terminado o intermedio, materiales/insumos involucrados).
-6. Descripción del problema enfocado (integrando 5W + 2H de forma precisa y delimitada).
-7. Acción inmediata y plan de acción (acción de corrección/contención inmediata con Acción, Responsable, Fecha, Estado, más acciones Correctiva, Preventiva y de Causa Raíz).
-8. Análisis de los 5 Porqués (5 niveles técnicos encadenados sin culpar superficialmente a error humano).
-9. Determinación de causas (Causa Física, Causa Contribuyente y Causa Raíz Sistémica).
-
-RESPONDE EXCLUSIVAMENTE EN FORMATO JSON VÁLIDO CON LAS SIGUIENTES CLAVES:
+RESPONDE EXCLUSIVAMENTE EN JSON VÁLIDO CON LAS CLAVES DEL FORMATO MAN-F-054:
 {{
     "participantes": "...",
     "problema_inicial": "...",
@@ -84,36 +67,36 @@ RESPONDE EXCLUSIVAMENTE EN FORMATO JSON VÁLIDO CON LAS SIGUIENTES CLAVES:
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Supervisor de Operaciones",
             "prioridad": "{criticality}",
-            "fecha": "2026-12-20",
+            "fecha": "2026-12-15",
             "estado": "Pendiente",
             "tipo": "Inmediata"
         }},
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Ing. de Mantenimiento",
             "prioridad": "{criticality}",
-            "fecha": "2026-12-27",
+            "fecha": "2026-12-20",
             "estado": "Pendiente",
             "tipo": "Correctiva"
         }},
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Especialista en Confiabilidad",
             "prioridad": "Alta",
-            "fecha": "2027-01-10",
+            "fecha": "2027-01-05",
             "estado": "Pendiente",
             "tipo": "Preventiva"
         }},
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Jefatura de Mantenimiento",
             "prioridad": "Alta",
-            "fecha": "2027-01-24",
+            "fecha": "2027-01-20",
             "estado": "Pendiente",
             "tipo": "Causa Raíz"
         }}
@@ -139,9 +122,8 @@ RESPONDE EXCLUSIVAMENTE EN FORMATO JSON VÁLIDO CON LAS SIGUIENTES CLAVES:
             else "\nEVIDENCIAS ADJUNTAS: Ninguna adjuntada en el registro inicial.\n"
         )
         return f"""
-Actúa como un Especialista Senior en Análisis de Fallas (AFA / FMEA) y Reliability Engineer.
-Analiza EXCLUSIVAMENTE el modo de falla y síntomas descritos en este caso. PROHIBIDO copiar problemas de otros ejemplos o eventos previos.
-Completa el análisis técnico bajo el formato MAF-F-054 / MAN-F-054 incluyendo todos los puntos de Participantes, Problema Inicial, ¿Qué? (contexto, tarea que falló, qué debió pasar), Cómo ocurre y alcance (flujos, cómo se ejecutó el trabajo), Enfoque 5W+2H (5.1 Quién originó/detectó/a quién no le pasó, 5.2 Cuánto/frecuencia/extensión/monto, 5.3 Dónde nace, 5.4 Cuándo inició, 5.5 Cuál/marcas/formatos/producto/materiales), Problema Enfocado, Acciones Inmediatas y Plan de Acción, 5 Porqués y Determinación de Causas.
+Actúa como un Especialista Senior en Análisis de Fallas (AFA) y Confiabilidad Industrial bajo el estándar MAN-F-054 / MAF-F-054.
+Analiza EXCLUSIVAMENTE el modo de falla y síntomas indicados. Redacta cada campo de forma concisa, técnica y específica (máximo 2-3 líneas por campo), SIN repetir bloques largos ni mezclar participantes dentro de los campos técnicos.
 
 DATOS DE LA FALLA:
 - Título del AFA: {title}
@@ -154,7 +136,7 @@ DATOS DE LA FALLA:
 - Descripción del Modo de Falla y Síntomas Observados: {description}
 {attachment_section}
 
-RESPONDE EXCLUSIVAMENTE EN FORMATO JSON VÁLIDO CON LAS SIGUIENTES CLAVES:
+RESPONDE EXCLUSIVAMENTE EN JSON VÁLIDO CON LAS CLAVES DEL FORMATO MAN-F-054:
 {{
     "participantes": "...",
     "problema_inicial": "...",
@@ -191,36 +173,36 @@ RESPONDE EXCLUSIVAMENTE EN FORMATO JSON VÁLIDO CON LAS SIGUIENTES CLAVES:
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Supervisor de Operaciones",
             "prioridad": "{criticality}",
-            "fecha": "2026-12-20",
+            "fecha": "2026-12-15",
             "estado": "Pendiente",
             "tipo": "Inmediata"
         }},
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Ing. de Mantenimiento",
             "prioridad": "{criticality}",
-            "fecha": "2026-12-27",
+            "fecha": "2026-12-20",
             "estado": "Pendiente",
             "tipo": "Correctiva"
         }},
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Especialista en Confiabilidad",
             "prioridad": "Alta",
-            "fecha": "2027-01-10",
+            "fecha": "2027-01-05",
             "estado": "Pendiente",
             "tipo": "Preventiva"
         }},
         {{
             "accion": "...",
             "objetivo": "...",
-            "responsable": "...",
+            "responsable": "Jefatura de Mantenimiento",
             "prioridad": "Alta",
-            "fecha": "2027-01-24",
+            "fecha": "2027-01-20",
             "estado": "Pendiente",
             "tipo": "Causa Raíz"
         }}
