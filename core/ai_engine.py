@@ -1,19 +1,28 @@
 import os
 import json
+import re
 import logging
-import google.generativeai as genai
-from openai import OpenAI
 from typing import Dict, Any
 
 logger = logging.getLogger(__name__)
 
-class AIEngine:
-    """Motor unificado de Inteligencia Artificial Industrial con respuesta inteligente garantizada."""
 
-    def __init__(self, provider: str = "Gemini Flash", api_key: str = "", model_name: str = "gemini-2.5-flash"):
+class AIEngine:
+    """Motor unificado de Inteligencia Artificial Industrial para ACR y AFA."""
+
+    def __init__(
+        self,
+        provider: str = "Gemini Flash",
+        api_key: str = "",
+        model_name: str = "gemini-2.5-flash",
+    ):
         self.provider = provider
         self.api_key = api_key
         self.model_name = model_name
+
+    def _extract_field(self, prompt: str, label: str, default: str = "") -> str:
+        match = re.search(rf"-\s*{re.escape(label)}:\s*(.+)", prompt)
+        return match.group(1).strip() if match else default
 
     def generate_response(self, prompt: str) -> Dict[str, Any]:
         try:
@@ -22,100 +31,148 @@ class AIEngine:
             elif "GPT" in self.provider or "Azure" in self.provider:
                 return self._call_openai(prompt)
             else:
-                return self._gerencial_fallback_response()
+                return self._fallback_response(prompt)
         except Exception as e:
-            logger.error(f"Error en AIEngine: {e}. Usando respuesta experta estructurada.")
-            return self._gerencial_fallback_response()
+            logger.error(f"Error en AIEngine ({self.provider}/{self.model_name}): {e}")
+            return self._fallback_response(prompt)
 
     def _call_gemini(self, prompt: str) -> Dict[str, Any]:
-        key = self.api_key or os.getenv("GEMINI_API_KEY", "")
+        key = (self.api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
         if not key:
-            return self._gerencial_fallback_response()
+            raise ValueError("No se ha configurado GEMINI_API_KEY.")
+        import google.generativeai as genai
+
         genai.configure(api_key=key)
-        model = genai.GenerativeModel(self.model_name)
+        model = genai.GenerativeModel(self.model_name or "gemini-2.5-flash")
         response = model.generate_content(prompt)
-        text = response.text.strip()
+        text = (response.text or "").strip()
         if text.startswith("```json"):
             text = text[7:]
-        if text.startswith("```"):
+        elif text.startswith("```"):
             text = text[3:]
         if text.endswith("```"):
             text = text[:-3]
         return json.loads(text.strip())
 
     def _call_openai(self, prompt: str) -> Dict[str, Any]:
-        key = self.api_key or os.getenv("AZURE_OPENAI_API_KEY", "") or os.getenv("OPENAI_API_KEY", "")
+        key = (
+            self.api_key
+            or os.getenv("AZURE_OPENAI_API_KEY")
+            or os.getenv("OPENAI_API_KEY")
+            or ""
+        ).strip()
         if not key:
-            return self._gerencial_fallback_response()
+            raise ValueError("No se ha configurado OPENAI_API_KEY / AZURE_OPENAI_API_KEY.")
+        from openai import OpenAI
+
         client = OpenAI(api_key=key)
         response = client.chat.completions.create(
-            model=self.model_name if self.model_name else "gpt-4o",
+            model=self.model_name or "gpt-4o",
             messages=[
-                {"role": "system", "content": "Eres un experto multidisciplinario senior en ingeniería de confiabilidad, ACR y AFA bajo el estándar MAN-F-054. Responde estrictamente en JSON completando de forma analítica y gerencial todos los campos de 5W+2H y los 5 porqués."},
-                {"role": "user", "content": prompt}
+                {
+                    "role": "system",
+                    "content": "Eres un experto senior en ingeniería de confiabilidad, ACR y AFA bajo formato MAF-F-054 / MAN-F-054. Responde estrictamente en JSON válido analizando solo el caso indicado.",
+                },
+                {"role": "user", "content": prompt},
             ],
-            response_format={"type": "json_object"}
+            response_format={"type": "json_object"},
         )
-        content = response.choices[0].message.content
+        content = response.choices[0].message.content or "{}"
         return json.loads(content)
 
-    def _gerencial_fallback_response(self) -> Dict[str, Any]:
-        """Respuesta técnica estructurada de nivel gerencial alineada al estándar MAN-F-054."""
+    def _fallback_response(self, prompt: str) -> Dict[str, Any]:
+        title = self._extract_field(prompt, "Título del Evento", "") or self._extract_field(
+            prompt, "Título del AFA", "Evento Operativo"
+        )
+        area = self._extract_field(prompt, "Área / Planta", "") or self._extract_field(
+            prompt, "Área / Sistema", "Mantenimiento / Operaciones"
+        )
+        linea = self._extract_field(prompt, "Línea / Sistema", "") or self._extract_field(
+            prompt, "Línea / Proceso", "Línea de Producción"
+        )
+        equipment = self._extract_field(prompt, "Equipo / Tag / Activo", "") or self._extract_field(
+            prompt, "Equipo / Componente / Tag", "Equipo en evaluación"
+        )
+        criticality = self._extract_field(prompt, "Criticidad", "Alta")
+        leader = self._extract_field(prompt, "Líder del Análisis", "") or self._extract_field(
+            prompt, "Líder del AFA", "Ing. Confiabilidad"
+        )
+        participants = self._extract_field(
+            prompt, "Participantes", "Ing. Confiabilidad, Mantenimiento, Operaciones, Seguridad"
+        )
+        desc = self._extract_field(prompt, "Descripción del Problema Inicial (tal como se reportó)", "") or self._extract_field(
+            prompt, "Descripción del Modo de Falla y Síntomas Observados", "Falla reportada en operación."
+        )
+
+        clean_desc = desc.strip().rstrip(".")
         return {
-            "participantes": "Ing. Confiabilidad (Líder), Sup. Mantenimiento Mecánico, Operador de Estación",
-            "problema_enfocado": "Atascamiento mecánico de placa portaretardos en la estación de transferencia y deformación plástica por sobrecarga axial en el acople del actuador neumático.",
-            "que_paso": "Durante el ciclo automático de transferencia, la placa portaretardos se trabó en las guías laterales de la estación; el actuador continuó aplicando fuerza de empuje sin completar el desplazamiento, generando daños físicos en el herramental.",
-            "como_ocurrio": "El cilindro neumático ejecutó el avance superando la tolerancia de fricción al encontrar aristas deformadas y rebabas en el portaretardos, acumulando esfuerzo cortante hasta deformar el elemento de acople.",
-            "quien_detecto": "Operador en línea mediante alarma visual de parada de ciclo y sobretorque en el panel HMI.",
-            "cuanto_perdida": "Indisponibilidad imprevista de la línea, tiempo de parada de 3.5 horas, pérdida de OEE y necesidad de sustitución de componentes mecánicos.",
-            "cual_material": "Acople de empuje del pistón neumático y placas portaretardos de aluminio/polímero.",
-            "where_located": "Estación crítica de transferencia de la línea de producción.",
-            "when_started": "Durante la ejecución del ciclo automático de producción en turno operativo.",
-            "accion_inmediata": "Detención inmediata del equipo, bloqueo de energía neumática, retiro manual del componente atascado e instalación de refacción en acople.",
-            "porque1": "Porque el actuador neumático continuó aplicando fuerza de empuje mientras la placa portaretardos se encontraba bloqueada en las guías de la estación.",
-            "porque2": "Porque la placa portaretardos se atascó lateralmente debido a interferencias mecánicas por rebabas y desgaste en sus aristas de guiado.",
-            "porque3": "Porque las placas portaretardos presentaban deformaciones acumuladas y daños superficiales por uso continuo sin verificación dimensional previa.",
-            "porque4": "Porque no existe un plan estandarizado de inspección, control dimensional y criterios de aceptación/rechazo para el herramental antes de su ingreso a operación.",
-            "porque5": "Ausencia de un sistema formal de gestión de activos y control de vida útil de herramentales de transferencia bajo metodología RCM.",
-            "causa_fisica": "Deformación permanente por sobrecarga axial y bloqueo mecánico en guías.",
-            "causa_contribuyente": "Acumulación de tolerancias ajustadas y falta de lubricación/limpieza en rieles de guiado.",
-            "causa_raiz": "Ausencia de un programa formal de inspección, trazabilidad y segregación de placas portaretardos con desviaciones dimensionales.",
+            "participantes": f"Líder: {leader} | Equipo: {participants}",
+            "problema_inicial": f"Reporte inicial en {area} ({linea}, {equipment}): {clean_desc}.",
+            "que_paso": f"Se observó el evento '{title}' en {equipment} ({linea}): {clean_desc}.",
+            "tarea_que_fallo": f"Ejecución nominal de la operación/función en {equipment} dentro de {area}.",
+            "que_debio_pasar": f"El equipo {equipment} debía operar dentro de sus parámetros nominales y criterios de aceptación sin presentar '{clean_desc}'.",
+            "como_ocurrio": f"Durante la operación en {linea}, se presentó la desviación '{clean_desc}', afectando la continuidad o integridad funcional del sistema.",
+            "alcance_y_flujos": f"Alcance delimitado a {area} / {linea} / {equipment}. Revisar flujo de materiales, señales/información de control y secuencia operativa asociada (anexar fotos, gráficos o bosquejos de campo).",
+            "ejecucion_trabajo": f"Trabajo ejecutado bajo condiciones operativas de {linea}; verificar desviaciones frente al procedimiento estándar y registros de campo.",
+            "quien_origino": f"Condición operativa/técnica asociada al proceso o mantenimiento en {equipment} (por validar con evidencia de campo).",
+            "quien_detecto": f"Personal operativo / mantenimiento en {area} durante la ejecución o inspección en {equipment}.",
+            "a_quien_no_le_paso": f"Equipos, líneas o puestos paralelos que no comparten la condición específica en {equipment} ({linea}).",
+            "cuanto_perdida": f"Impacto asociado a '{clean_desc}' en {equipment} (criticidad {criticality}); cuantificar horas de parada, unidades afectadas y tiempos de respuesta.",
+            "frecuencia_y_extension": f"Evaluar recurrencia histórica del síntoma '{clean_desc}' y extensión del daño en {equipment} y componentes adyacentes.",
+            "monto_impacto": "Por cuantificar con costos de intervención, repuestos, mano de obra y pérdida de producción/OEE.",
+            "cual_material": f"Componentes, insumos o materiales vinculados a {equipment} en {linea}.",
+            "marcas_formatos_producto": f"Línea/Activo: {linea} - {equipment} (completar marcas, códigos, formatos o producto intermedio/terminado específico del lote).",
+            "donde_nacimiento": f"Punto de origen en {equipment} ({linea}, área {area}).",
+            "cuando_inicio": "Desde el momento en que se manifestó por primera vez la condición en la operación (completar fecha/hora/turno exacto).",
+            "problema_enfocado": f"En {equipment} ({linea}, área {area}), se presentó '{clean_desc}', requiriendo contención inmediata y análisis de causa raíz bajo formato MAF-F-054.",
+            "accion_inmediata": f"Aislar/asegurar {equipment}, aplicar contención inmediata sobre '{clean_desc}' y registrar estado de seguridad.",
+            "modo_falla": f"Falla funcional/operativa en {equipment}: {clean_desc}.",
+            "efecto": f"Interrupción o degradación del desempeño en {linea} ({area}).",
+            "consecuencia": f"Riesgo operativo y de confiabilidad de criticidad {criticality}; requiere cierre de acciones verificables.",
+            "porque1": f"Porque se materializó '{clean_desc}' en {equipment} durante la operación.",
+            "porque2": f"Porque existió una condición técnica, de ajuste, desgaste, parámetro o ejecución que permitió '{clean_desc}'.",
+            "porque3": "Porque los controles preventivos/detectivos vigentes no detectaron o contuvieron la desviación a tiempo.",
+            "porque4": "Porque los estándares operativos, pautas de mantenimiento o criterios de verificación no cubrían completamente el escenario.",
+            "porque5": f"Porque el sistema de gestión de confiabilidad y control de procesos en {area} requiere fortalecer la estandarización, inspección y trazabilidad.",
+            "causa_fisica": f"Manifestación física observada en {equipment}: {clean_desc}.",
+            "causa_contribuyente": "Condiciones operativas, de entorno o de ejecución del trabajo asociadas al evento.",
+            "causa_raiz": f"Deficiencia sistémica en estándares de control, mantenimiento o verificación preventiva aplicada a {equipment}.",
             "acciones": [
                 {
-                    "accion": "A. Inspección visual y dimensional del lote de placas portaretardos e identificación con código único.",
-                    "objetivo": "Segregar componentes con deformaciones dimensionales fuera de tolerancia.",
-                    "responsable": "L. Paucar / Mantenimiento",
-                    "prioridad": "Alta",
-                    "fecha": "2026-11-18",
+                    "accion": f"Ejecutar contención inmediata y verificación de seguridad en {equipment}",
+                    "objetivo": "Contener el evento y estabilizar la condición operativa",
+                    "responsable": "Supervisor de Operaciones / Mantenimiento",
+                    "prioridad": criticality if criticality in ["Alta", "Media", "Baja"] else "Alta",
+                    "fecha": "2026-12-20",
                     "estado": "Pendiente",
-                    "tipo": "Inmediata"
+                    "tipo": "Inmediata",
                 },
                 {
-                    "accion": "B. Reemplazo del acople deformado y ajuste geométrico de guías laterales de la estación.",
-                    "objetivo": "Restaurar la condición operativa nominal sin interferencias.",
-                    "responsable": "Jorge A. / Mantenimiento Mecánico",
-                    "prioridad": "Alta",
-                    "fecha": "2026-11-18",
+                    "accion": f"Corregir la condición física/técnica identificada en {equipment}",
+                    "objetivo": "Restablecer la condición operativa estándar",
+                    "responsable": "Mantenimiento / Ingeniería",
+                    "prioridad": criticality if criticality in ["Alta", "Media", "Baja"] else "Alta",
+                    "fecha": "2026-12-27",
                     "estado": "Pendiente",
-                    "tipo": "Correctiva"
+                    "tipo": "Correctiva",
                 },
                 {
-                    "accion": "C. Elaboración y difusión de LUP definiendo dimensiones, criterios de aceptación y límites de desgaste permitidos.",
-                    "objetivo": "Estandarizar el control operativo y de mantenimiento preventivo.",
-                    "responsable": "R. Huamani / Confiabilidad",
+                    "accion": "Actualizar pauta preventiva, inspección o procedimiento operativo del puesto",
+                    "objetivo": "Prevenir repetición del problema en condiciones similares",
+                    "responsable": "Ingeniería de Confiabilidad",
                     "prioridad": "Alta",
-                    "fecha": "2026-11-30",
+                    "fecha": "2027-01-10",
                     "estado": "Pendiente",
-                    "tipo": "Preventiva"
+                    "tipo": "Preventiva",
                 },
                 {
-                    "accion": "D. Creación de prototipo de control 'pasa / no pasa' y establecimiento de ubicación técnica para trazabilidad de historial.",
-                    "objetivo": "Eliminar de forma sistémica el ingreso de placas defectuosas al proceso.",
-                    "responsable": "R. Huamani / Dilmer M.",
+                    "accion": "Implementar control sistémico / verificación periódica y auditar eficacia",
+                    "objetivo": "Eliminar la causa raíz sistémica del evento",
+                    "responsable": leader or "Ing. Confiabilidad",
                     "prioridad": "Alta",
-                    "fecha": "2026-12-04",
+                    "fecha": "2027-01-24",
                     "estado": "Pendiente",
-                    "tipo": "Causa Raíz"
-                }
-            ]
+                    "tipo": "Causa Raíz",
+                },
+            ],
         }
