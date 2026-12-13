@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 
 
 class AIEngine:
-    """Motor unificado de Inteligencia Artificial Industrial para ACR y AFA."""
+    """Motor unificado de Inteligencia Artificial Industrial para ACR y AFA bajo formato MAF-F-054."""
 
     def __init__(
         self,
@@ -21,8 +21,20 @@ class AIEngine:
         self.model_name = model_name
 
     def _extract_field(self, prompt: str, label: str, default: str = "") -> str:
-        match = re.search(rf"-\s*{re.escape(label)}:\s*(.+)", prompt)
-        return match.group(1).strip() if match else default
+        pattern = rf"-\s*{re.escape(label)}:\s*(.+?)(?=\n-\s*[A-Za-zÁÉÍÓÚÑáéíóúñ /()+]+:|\nEVIDENCIAS|\nCOMPLETA|\nRESPONDE|$)"
+        match = re.search(pattern, prompt, re.DOTALL)
+        if not match:
+            return default
+        value = re.sub(r"\s+", " ", match.group(1)).strip()
+        return value or default
+
+    def _extract_block(self, prompt: str, start_header: str, end_header: str = "") -> str:
+        if start_header not in prompt:
+            return ""
+        part = prompt.split(start_header, 1)[1]
+        if end_header and end_header in part:
+            part = part.split(end_header, 1)[0]
+        return part.strip()
 
     def generate_response(self, prompt: str) -> Dict[str, Any]:
         try:
@@ -71,7 +83,11 @@ class AIEngine:
             messages=[
                 {
                     "role": "system",
-                    "content": "Eres un experto senior en ingeniería de confiabilidad, ACR y AFA bajo formato MAF-F-054 / MAN-F-054. Responde estrictamente en JSON válido analizando solo el caso indicado.",
+                    "content": (
+                        "Eres un ingeniero senior en confiabilidad industrial y mantenimiento (ACR, AFA y 5 Porqués) "
+                        "bajo formato MAF-F-054. Redacta con rigor técnico, claridad y precisión; nunca confundas "
+                        "participantes, equipos o síntomas. Responde exclusivamente en JSON válido."
+                    ),
                 },
                 {"role": "user", "content": prompt},
             ],
@@ -81,11 +97,12 @@ class AIEngine:
         return json.loads(content)
 
     def _fallback_response(self, prompt: str) -> Dict[str, Any]:
+        is_afa = "Título del AFA:" in prompt or "Descripción del Modo de Falla y Síntomas Observados:" in prompt
         title = self._extract_field(prompt, "Título del Evento", "") or self._extract_field(
             prompt, "Título del AFA", "Evento Operativo"
         )
         area = self._extract_field(prompt, "Área / Planta", "") or self._extract_field(
-            prompt, "Área / Sistema", "Mantenimiento / Operaciones"
+            prompt, "Área / Sistema", "Mantenimiento"
         )
         linea = self._extract_field(prompt, "Línea / Sistema", "") or self._extract_field(
             prompt, "Línea / Proceso", "Línea de Producción"
@@ -94,83 +111,189 @@ class AIEngine:
             prompt, "Equipo / Componente / Tag", "Equipo en evaluación"
         )
         criticality = self._extract_field(prompt, "Criticidad", "Alta")
+        if criticality not in ("Alta", "Media", "Baja"):
+            criticality = "Alta"
         leader = self._extract_field(prompt, "Líder del Análisis", "") or self._extract_field(
-            prompt, "Líder del AFA", "Ing. Confiabilidad"
+            prompt, "Líder del AFA", "Especialista en Confiabilidad"
         )
         participants = self._extract_field(
-            prompt, "Participantes", "Ing. Confiabilidad, Mantenimiento, Operaciones, Seguridad"
+            prompt, "Participantes", "Ing. de Mantenimiento, Supervisor de Operaciones, Técnico Mecánico"
         )
-        desc = self._extract_field(prompt, "Descripción del Problema Inicial (tal como se reportó)", "") or self._extract_field(
-            prompt, "Descripción del Modo de Falla y Síntomas Observados", "Falla reportada en operación."
+        desc = (
+            self._extract_field(prompt, "Descripción del Problema Inicial (tal como se reportó)", "")
+            or self._extract_field(prompt, "Descripción del Modo de Falla y Síntomas Observados", "")
+            or title
         )
+        evidencias_raw = self._extract_block(
+            prompt, "EVIDENCIAS Y DOCUMENTOS ADJUNTOS:", "COMPLETA TODOS LOS PUNTOS"
+        ) or self._extract_block(prompt, "EVIDENCIAS Y DOCUMENTOS ADJUNTOS:", "RESPONDE EXCLUSIVAMENTE")
 
         clean_desc = desc.strip().rstrip(".")
+        combined = f"{title.lower()} {clean_desc.lower()} {evidencias_raw.lower()}"
+
+        if any(k in combined for k in ["vacío", "vacio", "succión", "succion", "bomba", "polvo", "powder", "retardo"]):
+            fisica = (
+                f"Operación anómala o pérdida de estabilidad acústica/mecánica en el sistema de vacío / succión asociado a "
+                f"'{clean_desc}' en el activo {equipment} ({linea}), con posible arrastre de partículas/polvo, cavitación, "
+                f"desgaste en elementos rotativos/sellos o variación de vacío."
+            )
+            p1 = f"Porque se presentó '{clean_desc}' durante la operación del sistema en {equipment} ({linea})."
+            p2 = (
+                "Porque el flujo/vacío o condición mecánica del conjunto (aspiración, filtración, holguras, lubricación "
+                "o transmisión) operó fuera de su condición nominal."
+            )
+            p3 = (
+                "Porque las inspecciones previas, mediciones de vacío/presión/vibración o limpieza/filtración no "
+                "detectaron ni corrigieron oportunamente la desviación."
+            )
+            p4 = (
+                "Porque los planes preventivos, umbrales de alarma/inspección o instructivos operativos no especifican "
+                "controles de condición periódicos para este modo de falla."
+            )
+            p5 = (
+                f"Porque el sistema de gestión de confiabilidad del área {area} requiere estandarizar controles de condición, "
+                f"trazabilidad de evidencias y verificación preventiva en {equipment}."
+            )
+            contribuyente = (
+                "Posible presencia de partículas/polvo en línea de succión, variación de presión/vacío o condiciones de "
+                "operación/mantenimiento por validar en campo."
+            )
+            raiz = (
+                f"Ausencia de estándares de control de condición preventiva, criterios de aceptación medibles y verificación "
+                f"periódica en el sistema gestionado por {area} para {equipment}."
+            )
+            accion_inm = (
+                f"Detener/aislar de forma segura el equipo {equipment} si el síntoma se agrava, verificar vacío/presión y "
+                f"ruido/temperatura en campo, revisar líneas de succión/filtros y registrar el estado de seguridad."
+            )
+            materiales = f"Conjunto de bomba de vacío, líneas de succión, filtros/trampas de polvo y elementos de transmisión en {equipment}."
+        else:
+            fisica = (
+                f"Manifestación física/operativa '{clean_desc}' identificada en el equipo {equipment} dentro de {linea} "
+                f"({area}), asociada a desviación de parámetros, desgaste, desajuste o degradación funcional."
+            )
+            p1 = f"Porque se evidenció '{clean_desc}' en {equipment} ({linea}) durante la operación."
+            p2 = "Porque existió una desviación física, mecánica, eléctrica, de ajuste o de proceso en el componente o subsistema."
+            p3 = "Porque los controles preventivos y de inspección vigentes no contuvieron o alertaron la condición a tiempo."
+            p4 = "Porque los procedimientos operativos o pautas de mantenimiento preventivo carecen de criterios de verificación específicos."
+            p5 = f"Porque la gestión de confiabilidad y estandarización de {area} necesita reforzar controles preventivos y auditoría de eficacia."
+            contribuyente = "Condiciones operativas del turno, parámetros de proceso o ejecución de mantenimiento a verificar con evidencia."
+            raiz = f"Deficiencia sistémica en estándares de control preventivo, inspección y trazabilidad aplicables a {equipment} en {area}."
+            accion_inm = (
+                f"Asegurar condiciones de seguridad en {equipment} ({linea}), aplicar contención inmediata ante '{clean_desc}' "
+                f"y documentar estado operativo."
+            )
+            materiales = f"Componentes, subconjuntos e insumos operativos vinculados a {equipment} en {linea}."
+
+        ev_note = ""
+        if evidencias_raw and "Ninguna adjuntada" not in evidencias_raw:
+            ev_lines = [ln.strip() for ln in evidencias_raw.splitlines() if ln.strip() and not ln.strip().startswith("--- Archivo Adjunto:")]
+            ev_files = [ln.split("--- Archivo Adjunto:")[1].replace("---", "").strip() for ln in evidencias_raw.splitlines() if "--- Archivo Adjunto:" in ln]
+            if ev_files:
+                ev_note = f" Adjuntos registrados: {', '.join(ev_files)}."
+            if ev_lines:
+                ev_note += f" Detalle técnico adjunto: {' '.join(ev_lines)[:400]}."
+
         return {
-            "participantes": f"Líder: {leader} | Equipo: {participants}",
-            "problema_inicial": f"Reporte inicial en {area} ({linea}, {equipment}): {clean_desc}.",
-            "que_paso": f"Se observó el evento '{title}' en {equipment} ({linea}): {clean_desc}.",
-            "tarea_que_fallo": f"Ejecución nominal de la operación/función en {equipment} dentro de {area}.",
-            "que_debio_pasar": f"El equipo {equipment} debía operar dentro de sus parámetros nominales y criterios de aceptación sin presentar '{clean_desc}'.",
-            "como_ocurrio": f"Durante la operación en {linea}, se presentó la desviación '{clean_desc}', afectando la continuidad o integridad funcional del sistema.",
-            "alcance_y_flujos": f"Alcance delimitado a {area} / {linea} / {equipment}. Revisar flujo de materiales, señales/información de control y secuencia operativa asociada (anexar fotos, gráficos o bosquejos de campo).",
-            "ejecucion_trabajo": f"Trabajo ejecutado bajo condiciones operativas de {linea}; verificar desviaciones frente al procedimiento estándar y registros de campo.",
-            "quien_origino": f"Condición operativa/técnica asociada al proceso o mantenimiento en {equipment} (por validar con evidencia de campo).",
-            "quien_detecto": f"Personal operativo / mantenimiento en {area} durante la ejecución o inspección en {equipment}.",
-            "a_quien_no_le_paso": f"Equipos, líneas o puestos paralelos que no comparten la condición específica en {equipment} ({linea}).",
-            "cuanto_perdida": f"Impacto asociado a '{clean_desc}' en {equipment} (criticidad {criticality}); cuantificar horas de parada, unidades afectadas y tiempos de respuesta.",
-            "frecuencia_y_extension": f"Evaluar recurrencia histórica del síntoma '{clean_desc}' y extensión del daño en {equipment} y componentes adyacentes.",
-            "monto_impacto": "Por cuantificar con costos de intervención, repuestos, mano de obra y pérdida de producción/OEE.",
-            "cual_material": f"Componentes, insumos o materiales vinculados a {equipment} en {linea}.",
-            "marcas_formatos_producto": f"Línea/Activo: {linea} - {equipment} (completar marcas, códigos, formatos o producto intermedio/terminado específico del lote).",
-            "donde_nacimiento": f"Punto de origen en {equipment} ({linea}, área {area}).",
-            "cuando_inicio": "Desde el momento en que se manifestó por primera vez la condición en la operación (completar fecha/hora/turno exacto).",
-            "problema_enfocado": f"En {equipment} ({linea}, área {area}), se presentó '{clean_desc}', requiriendo contención inmediata y análisis de causa raíz bajo formato MAF-F-054.",
-            "accion_inmediata": f"Aislar/asegurar {equipment}, aplicar contención inmediata sobre '{clean_desc}' y registrar estado de seguridad.",
-            "modo_falla": f"Falla funcional/operativa en {equipment}: {clean_desc}.",
-            "efecto": f"Interrupción o degradación del desempeño en {linea} ({area}).",
-            "consecuencia": f"Riesgo operativo y de confiabilidad de criticidad {criticality}; requiere cierre de acciones verificables.",
-            "porque1": f"Porque se materializó '{clean_desc}' en {equipment} durante la operación.",
-            "porque2": f"Porque existió una condición técnica, de ajuste, desgaste, parámetro o ejecución que permitió '{clean_desc}'.",
-            "porque3": "Porque los controles preventivos/detectivos vigentes no detectaron o contuvieron la desviación a tiempo.",
-            "porque4": "Porque los estándares operativos, pautas de mantenimiento o criterios de verificación no cubrían completamente el escenario.",
-            "porque5": f"Porque el sistema de gestión de confiabilidad y control de procesos en {area} requiere fortalecer la estandarización, inspección y trazabilidad.",
-            "causa_fisica": f"Manifestación física observada en {equipment}: {clean_desc}.",
-            "causa_contribuyente": "Condiciones operativas, de entorno o de ejecución del trabajo asociadas al evento.",
-            "causa_raiz": f"Deficiencia sistémica en estándares de control, mantenimiento o verificación preventiva aplicada a {equipment}.",
+            "participantes": f"Líder: {leader} | Participantes: {participants}",
+            "problema_inicial": (
+                f"En el área de {area}, línea/proceso '{linea}' y equipo/tag '{equipment}', se reportó: '{clean_desc}'.{ev_note}"
+            ),
+            "que_paso": (
+                f"Se reportó el evento '{title}' en {equipment} ({linea}), evidenciándose: {clean_desc}.{ev_note}"
+            ),
+            "tarea_que_fallo": f"Operación continua y estable del equipo/sistema {equipment} en {linea} bajo parámetros normales.",
+            "que_debio_pasar": (
+                f"El equipo {equipment} debía operar de forma estable y silenciosa/nominal dentro de sus rangos de diseño "
+                f"y seguridad sin presentar '{clean_desc}'."
+            ),
+            "como_ocurrio": (
+                f"Durante la ejecución del proceso en {linea}, el equipo {equipment} presentó '{clean_desc}', requiriendo "
+                f"evaluación técnica para determinar si el origen es mecánico, de proceso, de flujo/vacío o de ajuste."
+            ),
+            "alcance_y_flujos": (
+                f"Alcance circunscrito a {equipment} en {linea} ({area}). Se debe contrastar el flujo de proceso/materiales, "
+                f"flujo de energía/vacío/señales y secuencia de operación junto con fotos, mediciones o planos adjuntos."
+            ),
+            "ejecucion_trabajo": (
+                f"La operación e intervención en {equipment} se evaluará frente al instructivo de operación y pauta de "
+                f"mantenimiento vigente en {linea}, verificando parámetros reales, estado de componentes y registros de turno."
+            ),
+            "quien_origino": f"Por determinar mediante inspección técnica y trazabilidad de operación/mantenimiento en {equipment} ({linea}).",
+            "quien_detecto": f"Personal de operación o mantenimiento asignado a {linea} / {area} durante la marcha o inspección de {equipment}.",
+            "a_quien_no_le_paso": (
+                f"Otros equipos, líneas o puestos operativos que no comparten la condición específica o carga de {equipment} en {area}."
+            ),
+            "cuanto_perdida": (
+                f"Evento de criticidad {criticality} en {equipment} ({linea}) por '{clean_desc}'; registrar horas de parada, "
+                f"merma/reproceso de unidades y tiempo de atención."
+            ),
+            "frecuencia_y_extension": (
+                f"Verificar si '{clean_desc}' es evento puntual o recurrente en {equipment} y evaluar extensión del desgaste o daño "
+                f"en componentes asociados."
+            ),
+            "monto_impacto": (
+                "Cuantificar el costo total sumando horas de paro/pérdida de producción, repuestos/insumos y horas-hombre de intervención."
+            ),
+            "cual_material": materiales,
+            "marcas_formatos_producto": (
+                f"Activo/Línea: {equipment} / {linea}. Registrar marca, modelo/serie del equipo, formato y producto/material en proceso."
+            ),
+            "donde_nacimiento": f"En el equipo/tag {equipment}, ubicado en {linea} ({area}).",
+            "cuando_inicio": "Fecha, turno y hora en que se observó por primera vez la condición en el equipo (completar registro de bitácora).",
+            "problema_enfocado": (
+                f"En {equipment} ({linea}, área {area}), se presentó '{clean_desc}', afectando la operación normal del sistema y "
+                f"requiriendo contención inmediata, diagnóstico técnico y cierre bajo formato MAF-F-054."
+            ),
+            "accion_inmediata": accion_inm,
+            "modo_falla": f"{'Degradación / anomalía operativa en ' + equipment + ': ' + clean_desc if is_afa else clean_desc}.",
+            "efecto": f"Riesgo de parada no programada, desviación de calidad/proceso o pérdida de confiabilidad en {linea} ({area}).",
+            "consecuencia": (
+                f"Impacto operativo y de seguridad/confiabilidad de criticidad {criticality} en {area}; exige verificación en campo "
+                f"y plan de acciones con responsables y fechas."
+            ),
+            "porque1": p1,
+            "porque2": p2,
+            "porque3": p3,
+            "porque4": p4,
+            "porque5": p5,
+            "causa_fisica": fisica,
+            "causa_contribuyente": contribuyente,
+            "causa_raiz": raiz,
             "acciones": [
                 {
-                    "accion": f"Ejecutar contención inmediata y verificación de seguridad en {equipment}",
-                    "objetivo": "Contener el evento y estabilizar la condición operativa",
-                    "responsable": "Supervisor de Operaciones / Mantenimiento",
-                    "prioridad": criticality if criticality in ["Alta", "Media", "Baja"] else "Alta",
-                    "fecha": "2026-12-20",
+                    "accion": f"Ejecutar contención inmediata, inspección física/medición y verificación de seguridad en {equipment}",
+                    "objetivo": "Contener el riesgo operativo y estabilizar el equipo en condición segura",
+                    "responsable": "Supervisor de Operaciones / Técnico Mecánico",
+                    "prioridad": criticality,
+                    "fecha": "2026-12-15",
                     "estado": "Pendiente",
                     "tipo": "Inmediata",
                 },
                 {
-                    "accion": f"Corregir la condición física/técnica identificada en {equipment}",
-                    "objetivo": "Restablecer la condición operativa estándar",
-                    "responsable": "Mantenimiento / Ingeniería",
-                    "prioridad": criticality if criticality in ["Alta", "Media", "Baja"] else "Alta",
-                    "fecha": "2026-12-27",
+                    "accion": f"Diagnosticar y corregir la condición técnica o componente afectado en {equipment} ({linea})",
+                    "objetivo": "Restablecer la condición operativa y parámetros nominales del equipo",
+                    "responsable": "Ing. de Mantenimiento",
+                    "prioridad": criticality,
+                    "fecha": "2026-12-20",
                     "estado": "Pendiente",
                     "tipo": "Correctiva",
                 },
                 {
-                    "accion": "Actualizar pauta preventiva, inspección o procedimiento operativo del puesto",
-                    "objetivo": "Prevenir repetición del problema en condiciones similares",
-                    "responsable": "Ingeniería de Confiabilidad",
+                    "accion": f"Incorporar puntos de verificación/inspección preventiva y criterios de aceptación en {equipment}",
+                    "objetivo": "Prevenir la recurrencia del evento en operaciones futuras",
+                    "responsable": leader or "Especialista en Confiabilidad",
                     "prioridad": "Alta",
-                    "fecha": "2027-01-10",
+                    "fecha": "2027-01-05",
                     "estado": "Pendiente",
                     "tipo": "Preventiva",
                 },
                 {
-                    "accion": "Implementar control sistémico / verificación periódica y auditar eficacia",
-                    "objetivo": "Eliminar la causa raíz sistémica del evento",
-                    "responsable": leader or "Ing. Confiabilidad",
+                    "accion": f"Estandarizar rutina de control de condición y auditar eficacia del cierre en {area}",
+                    "objetivo": "Eliminar la causa raíz sistémica y asegurar sostenibilidad",
+                    "responsable": leader or "Especialista en Confiabilidad",
                     "prioridad": "Alta",
-                    "fecha": "2027-01-24",
+                    "fecha": "2027-01-20",
                     "estado": "Pendiente",
                     "tipo": "Causa Raíz",
                 },
