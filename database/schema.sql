@@ -29,13 +29,23 @@ CREATE TABLE IF NOT EXISTS acr (
     participants TEXT,
     leader TEXT,
     team_area TEXT,
+    initial_problem TEXT,
     problem_definition TEXT,
     technical_description TEXT,
     what_happened TEXT,
+    failed_task TEXT,
+    expected_condition TEXT,
     how_happened TEXT,
+    scope_and_flows TEXT,
+    work_execution TEXT,
+    who_originated TEXT,
     who_detected TEXT,
+    who_unaffected TEXT,
     how_much_loss TEXT,
+    frequency_damage TEXT,
+    cost_impact TEXT,
     which_materials TEXT,
+    product_format_brand TEXT,
     where_located TEXT,
     when_started TEXT,
     immediate_action TEXT,
@@ -47,6 +57,7 @@ CREATE TABLE IF NOT EXISTS acr (
     physical_cause TEXT,
     contributor_cause TEXT,
     root_cause TEXT,
+    attachments_info TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -56,13 +67,23 @@ CREATE TABLE IF NOT EXISTS afa (
     participants TEXT,
     leader TEXT,
     team_area TEXT,
+    initial_problem TEXT,
     problem_definition TEXT,
     technical_description TEXT,
     what_happened TEXT,
+    failed_task TEXT,
+    expected_condition TEXT,
     how_happened TEXT,
+    scope_and_flows TEXT,
+    work_execution TEXT,
+    who_originated TEXT,
     who_detected TEXT,
+    who_unaffected TEXT,
     how_much_loss TEXT,
+    frequency_damage TEXT,
+    cost_impact TEXT,
     which_materials TEXT,
+    product_format_brand TEXT,
     where_located TEXT,
     when_started TEXT,
     immediate_action TEXT,
@@ -77,6 +98,7 @@ CREATE TABLE IF NOT EXISTS afa (
     physical_cause TEXT,
     contributor_cause TEXT,
     root_cause TEXT,
+    attachments_info TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -103,6 +125,3 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 INSERT OR IGNORE INTO users (id, username, password_hash, full_name, role) 
 VALUES (1, 'admin', '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW', 'Administrador General', 'Administrador');
-```[cite: 83]
-
-Con esta modificación aplicada en su servidor, el motor procesará los análisis de falla (AFA) y causa raíz (ACR) junto con la información adjunta de manera fluida.
