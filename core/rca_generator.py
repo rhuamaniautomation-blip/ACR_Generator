@@ -29,7 +29,8 @@ class RCAGenerator:
             VALUES (?, ?, ?, ?, ?, ?, ?, 'Abierto', ?)
         """
         event_id = self.db.execute_non_query(
-            event_query, (title, event_date, area, linea, equipment, criticality, description, username)
+            event_query,
+            (title, event_date, area, linea, equipment, criticality, description, username),
         )
 
         prompt = PromptBuilder.build_acr_prompt(
@@ -102,18 +103,3 @@ class RCAGenerator:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """
             self.db.execute_non_query(
-                action_query,
-                (
-                    event_id,
-                    act.get("accion", ""),
-                    act.get("objetivo", ""),
-                    act.get("responsable", ""),
-                    act.get("prioridad", criticality or "Alta"),
-                    act.get("fecha", "2026-12-31"),
-                    act.get("estado", "Pendiente"),
-                    act.get("tipo", "Correctiva"),
-                ),
-            )
-
-        self.db.log_audit(username, "CREAR_ACR", f"Se generó el ACR analítico para el evento ID {event_id}: {title}")
-        return event_id
