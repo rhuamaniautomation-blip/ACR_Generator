@@ -111,4 +111,15 @@ class AFAGenerator:
                     event_id,
                     act.get("accion", ""),
                     act.get("objetivo", ""),
-                    act.get("respons
+                    act.get("responsable", ""),
+                    act.get("prioridad", criticality or "Alta"),
+                    act.get("fecha", "2026-12-31"),
+                    act.get("estado", "Pendiente"),
+                    act.get("tipo", "Preventiva"),
+                ),
+            )
+
+        self.db.log_audit(
+            username, "CREAR_AFA", f"Se creó el AFA para el evento ID {event_id}: {title}"
+        )
+        return event_id
