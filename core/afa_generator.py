@@ -29,7 +29,8 @@ class AFAGenerator:
             VALUES (?, ?, ?, ?, ?, ?, ?, 'Abierto', ?)
         """
         event_id = self.db.execute_non_query(
-            event_query, (title, event_date, area, linea, equipment, criticality, description, username)
+            event_query,
+            (title, event_date, area, linea, equipment, criticality, description, username),
         )
 
         prompt = PromptBuilder.build_afa_prompt(
@@ -96,3 +97,18 @@ class AFAGenerator:
                 ai_data.get("causa_contribuyente", ""),
                 ai_data.get("causa_raiz", ""),
                 attachments_text,
+            ),
+        )
+
+        for act in ai_data.get("acciones", []):
+            action_query = """
+                INSERT INTO actions (event_id, action_text, objective, responsible, priority, due_date, status, action_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """
+            self.db.execute_non_query(
+                action_query,
+                (
+                    event_id,
+                    act.get("accion", ""),
+                    act.get("objetivo", ""),
+                    act.get("respons
