@@ -1,6 +1,6 @@
-import sqlite3
-import os
 import logging
+import os
+import sqlite3
 from typing import List, Tuple
 
 logging.basicConfig(level=logging.INFO)
