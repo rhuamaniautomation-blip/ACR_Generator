@@ -146,6 +146,3 @@ def render():
                     st.markdown("#### 5. Plan de Acción AFA MAN-F-054")
                     st.dataframe(pd.DataFrame([dict(a) for a in actions_data]), use_container_width=True)
                 st.balloons()
-```[cite: 28]
-
-Si desea que le entregue el código completo de algún otro archivo específico (como `pages/new_acr.py`, `core/ai_engine.py` o `exports/export_pdf.py`), indíqueme su nombre y se lo muestro completo.
