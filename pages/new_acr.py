@@ -1,34 +1,50 @@
-import streamlit as st
 import os
-import pandas as pd
 from datetime import date
-from db.sqlite_manager import SQLiteManager
+import pandas as pd
+import streamlit as st
 from core.ai_engine import AIEngine
 from core.rca_generator import RCAGenerator
+from db.sqlite_manager import SQLiteManager
+
 
 def render():
-    st.markdown("<h2 style='color:#0F2C59;'>📝 Nuevo Análisis de Causa Raíz (ACR - Estándar MAN-F-054)</h2>", unsafe_allow_html=True)
-    st.caption("Complete la información general e inicial. La IA completará automáticamente todos los campos del formato oficial MAN-F-054, el árbol de 5 Porqués y los planes de acción.")
+    st.markdown(
+        "<h2 style='color:#0F2C59;'>📝 Nuevo Análisis de Causa Raíz (ACR - Estándar MAN-F-054)</h2>",
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Complete la información general e inicial. La IA completará automáticamente todos los campos "
+        "del formato oficial MAN-F-054, el árbol de 5 Porqués y los planes de acción."
+    )
 
     with st.form("acr_form"):
         col_hdr1, col_hdr2 = st.columns(2)
         with col_hdr1:
             title = st.text_input("1. Título del Evento / Problema")
             leader = st.text_input("Líder del ACR", value="Ing. Confiabilidad")
-            area = st.selectbox("Área / Planta", ["Mantenimiento", "Operaciones", "Procesos", "Calidad", "Cadena de Suministro"])
+            area = st.selectbox(
+                "Área / Planta",
+                ["Mantenimiento", "Operaciones", "Procesos", "Calidad", "Cadena de Suministro"],
+            )
             equipment = st.text_input("Equipo / Tag / Activo")
         with col_hdr2:
             event_date = st.date_input("Fecha de Análisis", value=date.today())
-            participants = st.text_input("Participantes del Equipo", value="Sup. Mantenimiento, Operador de Estación, Especialista RCM")
+            participants = st.text_input(
+                "Participantes del Equipo",
+                value="Sup. Mantenimiento, Operador de Estación, Especialista RCM",
+            )
             linea = st.text_input("Línea de Producción / Sistema")
             criticality = st.selectbox("Criticidad del Evento", ["Alta", "Media", "Baja"])
 
-        description = st.text_area("2. Descripción Inicial del Problema", help="Describa el fallo, la condición observada o el síntoma técnico.")
+        description = st.text_area(
+            "2. Descripción Inicial del Problema",
+            help="Describa el fallo, la condición observada o el síntoma técnico.",
+        )
 
         st.markdown("### 📎 Evidencias e Información Adjunta (Fotos, Planos, Manuales, TXT)")
         uploaded_files = st.file_uploader(
             "Adjunte evidencias (imágenes, planos, manuales o archivos .TXT / .MD):",
-            accept_multiple_files=True
+            accept_multiple_files=True,
         )
 
         submitted = st.form_submit_button("⚙️ Generar ACR Completo con IA Industrial")
@@ -48,40 +64,58 @@ def render():
                         with open(file_path, "wb") as out_file:
                             out_file.write(bytes_data)
                         evidence_count += 1
-                        
-                        if f.name.endswith(".txt") or f.name.endswith(".md") or f.name.endswith(".log"):
+
+                        if f.name.endswith((".txt", ".md", ".log")):
                             try:
                                 content = bytes_data.decode("utf-8", errors="ignore")
-                                attachments_text += f"\n--- Archivo Adjunto: {f.name} ---\n{content[:2000]}\n"
+                                attachments_text += (
+                                    f"\n--- Archivo Adjunto: {f.name} ---\n{content[:2000]}\n"
+                                )
                             except Exception:
                                 pass
                         else:
-                            attachments_text += f"\n--- Archivo Adjunto (Imagen/Plano/Manual): {f.name} (Registrado para análisis) ---\n"
+                            attachments_text += (
+                                f"\n--- Archivo Adjunto (Imagen/Plano/Manual): {f.name} "
+                                f"(Registrado para análisis) ---\n"
+                            )
 
                 db = SQLiteManager()
                 ai = AIEngine(provider="Gemini Flash")
                 rca_gen = RCAGenerator(db, ai)
                 with st.spinner("Ejecutando análisis técnico de ingeniería bajo Estándar MAN-F-054..."):
                     event_id = rca_gen.process_acr(
-                        title=title, event_date=str(event_date), area=area,
-                        linea=linea, equipment=equipment, criticality=criticality,
-                        description=description, leader=leader, participants=participants,
+                        title=title,
+                        event_date=str(event_date),
+                        area=area,
+                        linea=linea,
+                        equipment=equipment,
+                        criticality=criticality,
+                        description=description,
+                        leader=leader,
+                        participants=participants,
                         username=st.session_state.get("username", "admin"),
-                        attachments_text=attachments_text
+                        attachments_text=attachments_text,
                     )
-                st.success(f"¡Análisis ACR generado exitosamente! ID de Registro: #{event_id}. Archivos procesados: {evidence_count}.")
-                
-                # Despliegue en pantalla del estándar MAN-F-054
+                st.success(
+                    f"¡Análisis ACR generado exitosamente! ID de Registro: #{event_id}. "
+                    f"Archivos procesados: {evidence_count}."
+                )
+
                 st.markdown("---")
                 st.markdown("### 📋 REPORTE OFICIAL ACR - ESTÁNDAR MAN-F-054")
                 acr_data = db.execute_query("SELECT * FROM acr WHERE event_id = ?", (event_id,))
-                actions_data = db.execute_query("SELECT * FROM actions WHERE event_id = ?", (event_id,))
-                
+                actions_data = db.execute_query(
+                    "SELECT * FROM actions WHERE event_id = ?", (event_id,)
+                )
+
                 if acr_data:
                     acr = dict(acr_data[0])
-                    
+
                     st.markdown("#### 1. Datos Generales del Análisis")
-                    st.write(f"• **Líder del ACR:** {acr.get('leader', '')} | **Participantes:** {acr.get('participants', '')}")
+                    st.write(
+                        f"• **Líder del ACR:** {acr.get('leader', '')} | "
+                        f"**Participantes:** {acr.get('participants', '')}"
+                    )
                     st.write(f"• **Área/Equipo:** {area} - {equipment} | **Línea:** {linea}")
 
                     st.markdown("#### 2. Enfoque del Problema (Desglose 5W + 2H)")
